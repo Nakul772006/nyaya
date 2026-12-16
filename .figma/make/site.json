@@ -1,0 +1,10 @@
+{
+  "description": "Organize legal cases, summarize uploaded documents, and book advocates, helping clients, advocates, and admins manage next steps with greater clarity.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

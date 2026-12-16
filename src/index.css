@@ -1,0 +1,47 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'DM Sans', sans-serif;
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --color-ink: #14253c;
+  --color-navy-hover: #283d56;
+  --color-muted: #58554f;
+  --color-line: #dcd4c8;
+  --color-control: #897d6d;
+  --color-paper: #f9f6ef;
+  --color-card: #ffffff;
+  --color-sand: #f1ebe2;
+  --color-wash: #f6f2ea;
+  --color-bronze: #9b7c50;
+  --color-bronze-dark: #6f502b;
+  --color-gold-light: #dfc8a0;
+  --color-gold-wash: #f2e8d7;
+  --color-on-navy: #e7e1d6;
+  --shadow-tactile: 0 2px 5px #3026190c;
+}
+
+/* Shared semantic accents across states, mapped to the same restrained palette. */
+@theme inline {
+  --color-primary: var(--color-ink);
+  --color-ember: var(--color-bronze-dark);
+  --color-flame: var(--color-bronze);
+  --color-flame-light: var(--color-gold-light);
+  --color-teal-civic: var(--color-bronze);
+  --color-teal-deep: var(--color-ink);
+  --color-mint: var(--color-wash);
+  --color-marigold: var(--color-bronze);
+  --color-honey: var(--color-gold-wash);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body { @apply bg-paper text-ink; }
+  button:not(:disabled), select { @apply cursor-pointer; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-bronze-dark; }
+  code, input[type='date'], input[type='time'] { @apply font-mono; }
+}
