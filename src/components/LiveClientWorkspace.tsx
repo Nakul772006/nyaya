@@ -667,9 +667,9 @@ export function LiveClientWorkspace({
                 )}
               </section>
 
-              <div className="grid min-w-0 items-start gap-4 min-[1180px]:grid-cols-[minmax(0,.95fr)_minmax(0,1.05fr)]">
+              <div className="grid min-w-0 items-start gap-4 min-[1180px]:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
                 <div className="grid min-w-0 gap-4">
-                  <section className={`${panel} border-t-2 border-t-bronze p-4 sm:p-5`}>
+                  <section className={`${panel} border-t-4 border-t-bronze p-4 sm:p-5`}>
                     <PanelHeading
                       icon="list"
                       title="Preparation checklist"

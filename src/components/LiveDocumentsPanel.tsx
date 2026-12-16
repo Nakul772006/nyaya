@@ -7,9 +7,11 @@ import type {
   LegalCase,
   SuggestedTaskItem,
 } from "../lib/types";
-import { Badge, Icon, Label, PanelHeading, field, formatDate, panel, secondary } from "./ui";
+import { Badge, Icon, Label, PanelHeading, btn, field, formatDate, panel, secondary } from "./ui";
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+type SummaryTab = "parties" | "takeaways" | "tasks" | "all";
 
 function sanitizePdfFilename(fileName: string): string {
   const baseName = fileName.replace(/\.pdf$/i, "");
@@ -30,6 +32,14 @@ function analysisStatusTone(status: DocumentAnalysis["status"]): "green" | "ambe
   if (status === "ready") return "green";
   if (status === "needs_ocr") return "amber";
   return "red";
+}
+
+function defaultTabForAnalysis(analysis: DocumentAnalysis | null): SummaryTab {
+  if (!analysis || analysis.status !== "ready") return "parties";
+  if (analysis.parties_and_dates.length > 0) return "parties";
+  if (analysis.key_takeaways.length > 0) return "takeaways";
+  if (analysis.suggested_tasks.length > 0) return "tasks";
+  return "parties";
 }
 
 export function LiveDocumentsPanel({
@@ -64,6 +74,11 @@ export function LiveDocumentsPanel({
   const [addingTaskKey, setAddingTaskKey] = useState<string | null>(null);
   const [signedLink, setSignedLink] = useState<{ docId: string; url: string } | null>(null);
   const [docError, setDocError] = useState<string | null>(null);
+
+  const [summaryTab, setSummaryTab] = useState<SummaryTab>("parties");
+  const [expandedQuotes, setExpandedQuotes] = useState<Record<string, boolean>>({});
+  const [expandedCitations, setExpandedCitations] = useState<Record<string, boolean>>({});
+
   const pickerRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -79,8 +94,20 @@ export function LiveDocumentsPanel({
     ? (analyses.find((item) => item.document_id === selectedDoc.id) ?? null)
     : null;
 
+  useEffect(() => {
+    setSummaryTab(defaultTabForAnalysis(latestAnalysis));
+    setExpandedQuotes({});
+    setExpandedCitations({});
+  }, [latestAnalysis?.id, selectedDoc?.id]);
+
   const isAnalyzing = Boolean(selectedDoc && analyzingDocId === selectedDoc.id);
   const isDeleting = Boolean(selectedDoc && deletingDocId === selectedDoc.id);
+
+  const toggleQuote = (key: string) =>
+    setExpandedQuotes((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  const toggleCitation = (key: string) =>
+    setExpandedCitations((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const runAnalysis = async (documentId: string) => {
     setDocError(null);
@@ -277,6 +304,27 @@ export function LiveDocumentsPanel({
     }
   };
 
+  const tabs: { id: SummaryTab; label: string; count?: number }[] = latestAnalysis
+    ? [
+        {
+          id: "parties",
+          label: "Parties & Dates",
+          count: latestAnalysis.parties_and_dates.length,
+        },
+        {
+          id: "takeaways",
+          label: "Key Takeaways",
+          count: latestAnalysis.key_takeaways.length,
+        },
+        {
+          id: "tasks",
+          label: "Suggested Tasks",
+          count: latestAnalysis.suggested_tasks.length,
+        },
+        { id: "all", label: "All" },
+      ]
+    : [];
+
   return (
     <section className={`${panel} min-w-0 border-t-4 border-t-ink p-4 sm:p-5`}>
       <PanelHeading
@@ -300,7 +348,7 @@ export function LiveDocumentsPanel({
           setDragging(false);
           void handleUploadFile(event.dataTransfer.files[0]);
         }}
-        className={`mt-4 flex flex-wrap items-center gap-3 rounded-xl border-[1.5px] border-dashed p-3.5 ${
+        className={`mt-4 flex flex-wrap items-center gap-3 rounded-xl border-[1.5px] border-dashed p-3 ${
           dragging ? "border-bronze-dark bg-gold-wash" : "border-control bg-wash"
         }`}
       >
@@ -309,7 +357,9 @@ export function LiveDocumentsPanel({
         </span>
         <div className="min-w-[115px] flex-1">
           <p className="text-sm font-bold">Upload a private PDF</p>
-          <p className="text-sm text-muted">PDF only · max 10 MB · encrypted private bucket</p>
+          <p className="text-xs text-muted sm:text-sm">
+            PDF only · max 10 MB · encrypted private bucket
+          </p>
         </div>
         <button
           type="button"
@@ -341,7 +391,7 @@ export function LiveDocumentsPanel({
       )}
 
       {documents.length > 0 && (
-        <div className="mt-3 grid gap-2">
+        <div className="mt-3 grid gap-2.5">
           {documents.length > 1 && (
             <Label label="Selected PDF">
               <select
@@ -367,16 +417,16 @@ export function LiveDocumentsPanel({
           )}
 
           {selectedDoc && (
-            <div className="rounded-lg border border-line bg-paper/60 p-3 text-sm">
+            <div className="rounded-xl border border-line bg-paper/75 p-3.5 text-sm">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <Icon name="file" size={16} className="shrink-0 text-primary" />
                     <strong className="[overflow-wrap:anywhere]">{selectedDoc.file_name}</strong>
-                    <span className="text-muted">{formatBytes(selectedDoc.file_size_bytes)}</span>
                   </p>
                   <p className="mt-1 font-mono text-xs text-muted">
-                    Uploaded {formatDate(selectedDoc.created_at)}
+                    {formatBytes(selectedDoc.file_size_bytes)} · Uploaded{" "}
+                    {formatDate(selectedDoc.created_at)}
                   </p>
                 </div>
                 {latestAnalysis && (
@@ -418,7 +468,7 @@ export function LiveDocumentsPanel({
               </div>
 
               {signedLink && signedLink.docId === selectedDoc.id && (
-                <p className="mt-2 text-xs text-muted">
+                <p className="mt-2.5 text-xs text-muted">
                   Temporary signed link ready (expires in 5 minutes):{" "}
                   <a
                     href={signedLink.url}
@@ -435,7 +485,7 @@ export function LiveDocumentsPanel({
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 border-t border-line pt-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 border-t border-line pt-3.5">
         <h3 className="flex items-center gap-2 font-display text-xl font-semibold">
           <Icon name="spark" size={17} className="text-ember" />
           Grounded AI summary
@@ -444,7 +494,7 @@ export function LiveDocumentsPanel({
       </div>
 
       {!selectedDoc ? (
-        <p className="mt-3 rounded-lg bg-paper p-3 text-sm leading-6 text-muted">
+        <p className="mt-3 rounded-lg bg-paper p-3.5 text-sm leading-6 text-muted">
           No PDFs uploaded for this case yet. Upload a text-based PDF above to store it privately
           and generate a grounded summary.
         </p>
@@ -456,7 +506,7 @@ export function LiveDocumentsPanel({
           </p>
         </div>
       ) : !latestAnalysis ? (
-        <p className="mt-3 rounded-lg bg-paper p-3 text-sm leading-6 text-muted">
+        <p className="mt-3 rounded-lg bg-paper p-3.5 text-sm leading-6 text-muted">
           No analysis stored yet for this PDF. Click <strong>Analyze PDF</strong> above to extract
           and summarise its text.
         </p>
@@ -489,116 +539,252 @@ export function LiveDocumentsPanel({
           </div>
         </div>
       ) : (
-        <div className="mt-3 grid gap-4">
-          <div className="rounded-lg border border-line bg-wash p-3">
-            <h4 className="font-display text-lg font-semibold">Plain-Language Overview</h4>
+        <div className="mt-3 grid gap-3.5">
+          {/* Plain-Language Overview */}
+          <div className="rounded-xl border border-line bg-wash p-3.5">
+            <h4 className="font-display text-base font-semibold text-ink">
+              Plain-Language Overview
+            </h4>
             <p className="mt-1 text-sm leading-6 text-muted">
               {latestAnalysis.plain_overview || "No overview provided."}
             </p>
           </div>
 
-          {latestAnalysis.parties_and_dates.length > 0 && (
-            <div>
-              <h4 className="mb-1 font-display text-lg font-semibold">
-                Parties &amp; Dates Mentioned
-              </h4>
-              <div className="divide-y divide-line">
-                {latestAnalysis.parties_and_dates.map((fact, idx) => (
-                  <details key={`${fact.label}-${idx}`} className="text-sm">
-                    <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-sm py-1.5">
-                      <span>
-                        <span className="font-bold">{fact.label}:</span>{" "}
-                        <span className="text-muted">{fact.value}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-sand px-1.5 py-0.5 font-mono text-xs font-semibold text-ink">
-                        {fact.source_reference}
-                        <Icon name="chevron" size={14} />
-                      </span>
-                    </summary>
-                    {fact.source_quote && (
-                      <blockquote className="mb-2 border-l-2 border-teal-civic pl-2 text-muted">
-                        {fact.source_quote}
-                      </blockquote>
-                    )}
-                  </details>
-                ))}
-              </div>
-            </div>
+          {/* Section Switcher */}
+          <div
+            role="tablist"
+            aria-label="Grounded summary sections"
+            className="flex flex-wrap gap-1.5 rounded-xl border border-line bg-sand p-1"
+          >
+            {tabs.map((tab) => {
+              const active = summaryTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSummaryTab(tab.id)}
+                  className={`${btn} min-h-9 flex-1 rounded-lg px-2.5 py-1.5 text-xs whitespace-nowrap sm:flex-none ${
+                    active
+                      ? "bg-ink text-card shadow-sm"
+                      : "bg-transparent text-muted hover:bg-card hover:text-ink"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {typeof tab.count === "number" && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none ${
+                        active ? "bg-card/15 text-gold-light" : "bg-card text-muted"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Parties & Dates Mentioned (Responsive 2-column grid with compact inline page pills) */}
+          {(summaryTab === "parties" || summaryTab === "all") && (
+            <section aria-label="Parties and dates mentioned">
+              {summaryTab === "all" && (
+                <h4 className="mb-2 font-display text-base font-semibold text-ink">
+                  Parties &amp; Dates Mentioned
+                </h4>
+              )}
+              {latestAnalysis.parties_and_dates.length > 0 ? (
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {latestAnalysis.parties_and_dates.map((fact, idx) => {
+                    const key = `${latestAnalysis.id}-fact-${idx}`;
+                    const open = Boolean(expandedQuotes[key]);
+                    return (
+                      <article
+                        key={key}
+                        className="flex flex-col justify-between rounded-lg border border-line bg-paper/80 p-3 text-sm"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-mono text-[11px] font-semibold tracking-wide text-muted uppercase">
+                              {fact.label}
+                            </span>
+                            <span className="shrink-0 rounded bg-sand px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
+                              {fact.source_reference}
+                            </span>
+                          </div>
+                          <p className="mt-1 font-bold leading-snug text-ink [overflow-wrap:anywhere]">
+                            {fact.value}
+                          </p>
+                        </div>
+
+                        {fact.source_quote && (
+                          <div className="mt-2 border-t border-line/70 pt-1.5">
+                            <button
+                              type="button"
+                              aria-expanded={open}
+                              onClick={() => toggleQuote(key)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-bronze-dark hover:text-ink"
+                            >
+                              <span>{open ? "Hide excerpt" : "View excerpt"}</span>
+                              <Icon
+                                name="chevron"
+                                size={13}
+                                className={`transition-transform ${open ? "rotate-180" : ""}`}
+                              />
+                            </button>
+                            {open && (
+                              <blockquote className="mt-1.5 border-l-2 border-bronze/70 pl-2 text-xs leading-5 text-muted [overflow-wrap:anywhere]">
+                                “{fact.source_quote}”
+                              </blockquote>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-lg bg-paper p-3 text-sm text-muted">
+                  No specific parties or dates were extracted from this document.
+                </p>
+              )}
+            </section>
           )}
 
-          {latestAnalysis.key_takeaways.length > 0 && (
-            <div>
-              <h4 className="text-sm font-bold">Key Takeaways</h4>
-              <ul className="mt-1.5 grid gap-2 text-sm leading-6 text-muted">
-                {latestAnalysis.key_takeaways.map((item, idx) => (
-                  <li key={`${item.text}-${idx}`} className="rounded-lg bg-paper p-2.5">
-                    <p className="text-ink">{item.text}</p>
-                    {item.source_reference && (
-                      <p className="mt-1 font-mono text-xs text-muted">
-                        Citation: {item.source_reference}
-                        {item.source_quote ? ` — “${item.source_quote}”` : ""}
-                      </p>
-                    )}
+          {/* Key Takeaways (Collapsed citations by default) */}
+          {(summaryTab === "takeaways" || summaryTab === "all") && (
+            <section aria-label="Key takeaways">
+              {summaryTab === "all" && (
+                <h4 className="mb-2 font-display text-base font-semibold text-ink">
+                  Key Takeaways
+                </h4>
+              )}
+              {latestAnalysis.key_takeaways.length > 0 ? (
+                <ul className="grid gap-2">
+                  {latestAnalysis.key_takeaways.map((item, idx) => {
+                    const key = `${latestAnalysis.id}-takeaway-${idx}`;
+                    const open = Boolean(expandedCitations[key]);
+                    const hasCitation = Boolean(item.source_reference || item.source_quote);
+
+                    return (
+                      <li
+                        key={key}
+                        className="rounded-lg border border-line bg-paper/80 p-3 text-sm"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <p className="min-w-0 flex-1 leading-6 text-ink [overflow-wrap:anywhere]">
+                            {item.text}
+                          </p>
+                          {hasCitation && (
+                            <button
+                              type="button"
+                              aria-expanded={open}
+                              onClick={() => toggleCitation(key)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-sand px-2 py-1 font-mono text-xs font-semibold text-ink hover:bg-gold-wash"
+                            >
+                              <span>{open ? "Hide citation" : "View citation"}</span>
+                              {item.source_reference && (
+                                <span className="text-bronze-dark">· {item.source_reference}</span>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                        {open && hasCitation && (
+                          <blockquote className="mt-2 border-l-2 border-bronze/70 pl-2.5 text-xs leading-5 text-muted [overflow-wrap:anywhere]">
+                            {item.source_reference && (
+                              <span className="font-mono font-semibold text-ink">
+                                {item.source_reference}
+                                {item.source_quote ? ": " : ""}
+                              </span>
+                            )}
+                            {item.source_quote ? `“${item.source_quote}”` : ""}
+                          </blockquote>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="rounded-lg bg-paper p-3 text-sm text-muted">
+                  No key takeaways were generated for this document.
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Suggested Checklist Items */}
+          {(summaryTab === "tasks" || summaryTab === "all") && (
+            <section aria-label="Suggested checklist items">
+              {summaryTab === "all" && (
+                <h4 className="mb-2 font-display text-base font-semibold text-ink">
+                  Suggested Checklist Items
+                </h4>
+              )}
+              {latestAnalysis.suggested_tasks.length > 0 ? (
+                <ul className="grid gap-2">
+                  {latestAnalysis.suggested_tasks.map((item, index) => {
+                    const key = `${latestAnalysis.id}-${index}`;
+                    const added = caseTasks.some(
+                      (task) => task.title.trim().toLowerCase() === item.title.trim().toLowerCase(),
+                    );
+                    const busy = addingTaskKey === key;
+                    return (
+                      <li
+                        key={key}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-paper/80 px-3.5 py-2.5 text-sm"
+                      >
+                        <div className="min-w-0 flex-1 basis-48">
+                          <p className="font-bold text-ink [overflow-wrap:anywhere]">
+                            {item.title}
+                          </p>
+                          {(item.rationale || item.source_reference) && (
+                            <p className="mt-0.5 text-xs leading-5 text-muted [overflow-wrap:anywhere]">
+                              {item.rationale}
+                              {item.rationale && item.source_reference ? " · " : ""}
+                              {item.source_reference && (
+                                <span className="inline-block rounded bg-sand px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
+                                  {item.source_reference}
+                                </span>
+                              )}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={added || busy}
+                          onClick={() => void handleAddSuggestedTask(item, key)}
+                          className={`${secondary} min-h-9 shrink-0 px-3 text-xs disabled:bg-paper disabled:text-muted`}
+                        >
+                          <Icon name={added ? "check" : "plus"} size={14} />
+                          {added ? "Added" : busy ? "Adding…" : "+ Add to checklist"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="rounded-lg bg-paper p-3 text-sm text-muted">
+                  No suggested preparation tasks were returned for this document.
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Compact, Subdued Not Found / Missing Details Callout */}
+          {latestAnalysis.not_found_items.length > 0 && (
+            <div className="rounded-lg border border-dashed border-bronze/55 bg-sand/70 px-3.5 py-2.5 text-xs leading-5 text-muted">
+              <div className="flex items-center gap-1.5 font-semibold text-ink">
+                <Icon name="info" size={14} className="shrink-0 text-ember" />
+                <span>Not Found / Missing Details</span>
+              </div>
+              <ul className="mt-1.5 grid gap-x-4 gap-y-1 pl-4 sm:grid-cols-2">
+                {latestAnalysis.not_found_items.map((missing, idx) => (
+                  <li key={`${missing}-${idx}`} className="list-disc [overflow-wrap:anywhere]">
+                    {missing}
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
-
-          {latestAnalysis.suggested_tasks.length > 0 && (
-            <div>
-              <h4 className="text-sm font-bold">Suggested Checklist Items</h4>
-              <ul className="mt-2 grid gap-1.5">
-                {latestAnalysis.suggested_tasks.map((item, index) => {
-                  const key = `${latestAnalysis.id}-${index}`;
-                  const added = caseTasks.some(
-                    (task) => task.title.trim().toLowerCase() === item.title.trim().toLowerCase(),
-                  );
-                  const busy = addingTaskKey === key;
-                  return (
-                    <li
-                      key={key}
-                      className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-lg bg-paper px-3 py-2 text-sm"
-                    >
-                      <div className="min-w-0 flex-1 basis-44">
-                        <p className="font-medium text-ink">{item.title}</p>
-                        {(item.rationale || item.source_reference) && (
-                          <p className="mt-0.5 text-xs text-muted">
-                            {item.rationale}
-                            {item.rationale && item.source_reference ? " · " : ""}
-                            {item.source_reference && (
-                              <span className="font-mono">{item.source_reference}</span>
-                            )}
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={added || busy}
-                        onClick={() => void handleAddSuggestedTask(item, key)}
-                        className={`${secondary} px-2.5 disabled:bg-paper disabled:text-muted`}
-                      >
-                        <Icon name={added ? "check" : "plus"} size={15} />
-                        {added ? "Added" : busy ? "Adding…" : "+ Add to checklist"}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {latestAnalysis.not_found_items.length > 0 && (
-            <div className="flex gap-2 rounded-lg border-[1.5px] border-dashed border-marigold bg-honey p-3 text-sm leading-5 text-ink">
-              <Icon name="info" size={17} className="mt-0.5 shrink-0 text-ember" />
-              <div>
-                <h4 className="font-display text-lg font-semibold">Not Found / Missing Details</h4>
-                <ul className="mt-1 list-disc pl-5">
-                  {latestAnalysis.not_found_items.map((missing, idx) => (
-                    <li key={`${missing}-${idx}`}>{missing}</li>
-                  ))}
-                </ul>
-              </div>
             </div>
           )}
 
