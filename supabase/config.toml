@@ -1,0 +1,5 @@
+# Minimal Supabase CLI configuration for NYAYA
+project_id = "nyaya"
+
+[functions.analyze-document]
+verify_jwt = false

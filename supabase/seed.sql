@@ -3,8 +3,8 @@
 -- =============================================================================
 -- HOW TO RUN IN THE SUPABASE SQL EDITOR:
 --   1. Apply migrations first:
---        - supabase/migrations/202612160001_nyaya_schema.sql
---        - supabase/migrations/202612160002_nyaya_rls_and_storage.sql
+--        - supabase/migrations/20261216000001_nyaya_schema.sql
+--        - supabase/migrations/20261216000002_nyaya_rls_and_storage.sql
 --   2. Create three demo users in Supabase Dashboard -> Authentication -> Users
 --      (the `on_auth_user_created` trigger will automatically create their
 --      `public.profiles` rows):
